@@ -1,0 +1,7 @@
+/build/
+/dist/
+*.zip
+*.user
+/test/denoise/build/
+/test/denoise/.wamr/
+*.wav

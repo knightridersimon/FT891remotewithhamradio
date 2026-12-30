@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/denoise">
+        <file>wasm/denoise.wasm</file>
+    </qresource>
+</RCC>

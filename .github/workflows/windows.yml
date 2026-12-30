@@ -1,0 +1,110 @@
+name: Windows build
+
+# Builds the station server and the client on windows-latest and hands back a
+# ready-to-run zip of both. The server build is the interesting one: it fetches
+# wasm-micro-runtime at configure time and links HamNoise's denoise.wasm into
+# the executable, so a green run also proves the denoise core is in there.
+#
+# Nothing is signed and no secret is needed.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - "common/**"
+      - "server/**"
+      - "client/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/windows.yml"
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  # The same Qt build_all.bat is written for. If the mirror does not have it:
+  #   python -m aqt list-qt windows desktop --arch 6.11
+  QT_VERSION: "6.11.2"
+  QT_ROOT: "C:/Qt"
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Paths
+        run: |
+          "QT_DIR=$env:QT_ROOT/$env:QT_VERSION/msvc2022_64" |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # The runner ships vcpkg and points VCPKG_INSTALLATION_ROOT at it.
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $vcpkg) { $vcpkg = "C:/vcpkg" }
+          "VCPKG_ROOT=$vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install Qt
+        run: |
+          python -m pip install --disable-pip-version-check aqtinstall
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 --outputdir $env:QT_ROOT
+          "$env:QT_DIR/bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Install PortAudio and Opus
+        run: |
+          # Classic mode: CMakeLists.txt stops on a missing PortAudio, and the
+          # two DLLs are copied next to the programs below.
+          & "$env:VCPKG_ROOT/vcpkg.exe" install portaudio:x64-windows opus:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg install failed" }
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_APPLOCAL_DEPS=OFF
+          -DCMAKE_PREFIX_PATH="$env:QT_DIR"
+          -DQt6_DIR="$env:QT_DIR/lib/cmake/Qt6"
+          -DFT891_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Deploy Qt and the audio libraries
+        run: |
+          $bin = "$env:VCPKG_ROOT/installed/x64-windows/bin"
+          New-Item -ItemType Directory -Force dist\server, dist\client | Out-Null
+          Copy-Item build\Release\ft891remote-server.exe dist\server
+          Copy-Item build\Release\ft891remote.exe dist\client
+          Copy-Item "$bin/portaudio.dll", "$bin/opus.dll" dist\server
+          Copy-Item "$bin/portaudio.dll", "$bin/opus.dll" dist\client
+          windeployqt --release --no-translations --no-opengl-sw --no-system-d3d-compiler dist\server\ft891remote-server.exe
+          windeployqt --release --no-translations --qmldir client\qml dist\client\ft891remote.exe
+          Compress-Archive -Path dist\server\* -DestinationPath ft891remote-server-windows-x64.zip -Force
+          Compress-Archive -Path dist\client\* -DestinationPath ft891remote-client-windows-x64.zip -Force
+
+      - name: Check the denoise module is inside the server
+        run: |
+          $exe = "dist\server\ft891remote-server.exe"
+          $bytes = [System.IO.File]::ReadAllBytes($exe)
+          # A WebAssembly module starts with \0asm 01 00 00 00, and the big
+          # resource carries it whole: those eight bytes must be in the image.
+          $found = $false
+          $i = -1
+          while (($i = [System.Array]::IndexOf($bytes, [byte]0x61, $i + 1)) -ge 0) {
+            if ($i -ge 1 -and $i + 6 -lt $bytes.Length -and
+                $bytes[$i - 1] -eq 0x00 -and $bytes[$i + 1] -eq 0x73 -and
+                $bytes[$i + 2] -eq 0x6D -and $bytes[$i + 3] -eq 0x01 -and
+                $bytes[$i + 4] -eq 0x00) {
+              $found = $true
+              break
+            }
+          }
+          "server exe: {0:N0} bytes, denoise.wasm embedded: {1}" -f $bytes.Length, $found
+          if (-not $found) { throw "denoise.wasm is not embedded in the server executable" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ft891remote-windows-x64
+          path: ft891remote-*-windows-x64.zip
+          if-no-files-found: error
