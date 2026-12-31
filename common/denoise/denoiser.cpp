@@ -66,6 +66,7 @@ void Denoiser::setState(const DenoiseState &s)
 
     m_state.enabled  = s.enabled;
     m_state.gain     = std::min(2.0, std::max(0.0, s.gain));
+    m_state.strength = std::min(1.0, std::max(0.0, s.strength));
     m_state.bufferMs = std::min(kDenoiseMaxBufferMs,
                                 std::max(kDenoiseMinBufferMs, s.bufferMs));
 
@@ -149,6 +150,9 @@ void Denoiser::resetDryDelay()
     m_drySamples = m_available ? size_t(std::max(0, coreLatencyHops())) * size_t(kHop) : 0;
     m_dryRing.assign(std::max<size_t>(1, m_drySamples), 0.0f);
     m_dryPos = 0;
+    // The look-ahead travels with the settings: it is part of what the receive
+    // path costs, and only the side that holds the core can measure it.
+    m_state.lookAheadMs = int(m_drySamples * 1000 / size_t(kCoreRate));
 }
 
 float Denoiser::nextDelayedDry(float x)
@@ -186,7 +190,11 @@ void Denoiser::pushCoreSample(float x)
             const float dry = nextDelayedDry(m_hopIn[size_t(i)]);
             const float wet = produced > 0 ? m_hopOut[size_t(i)] : 0.0f;
             const float fade = nextFade();
-            m_hopMix[size_t(i)] = m_state.enabled ? dry + (wet - dry) * fade : dry;
+            // STRENGTH is how far the crossfade goes: at the default, 1, this
+            // is exactly the mix it always was; lower leaves part of the dry
+            // signal — its bass included — in place of the denoised one.
+            const float depth = fade * float(m_state.strength);
+            m_hopMix[size_t(i)] = m_state.enabled ? dry + (wet - dry) * depth : dry;
         }
         const int n = m_up.process(m_hopMix.data(), kHop, m_upOut.data(), int(m_upOut.size()));
         for (int i = 0; i < n; ++i) pushOutput(m_upOut[size_t(i)]);

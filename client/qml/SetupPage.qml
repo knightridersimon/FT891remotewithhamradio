@@ -23,6 +23,16 @@ Flickable {
         font.pixelSize: 15
         Layout.topMargin: 10
     }
+
+    // What the operator hears, as far as it can be measured from here: half the
+    // round trip for the one-way leg, one 10 ms frame at the station, what waits
+    // in this client's playback queue, and the denoise — its buffer and the
+    // look-ahead the station reports. The sound cards' own buffers are not in
+    // it, and neither is anything the radio does; it is an estimate, hence the
+    // "about".
+    readonly property int pathMs: 10 + Math.round(Radio.rttMs / 2) + Radio.jitterMs
+                                  + ((Radio.denoiseOn && Radio.denoiseAvailable)
+                                     ? Radio.denoiseBufferMs + Radio.denoiseLookAheadMs : 0)
     component Field: Label {
         color: Ui.dim
         Layout.alignment: Qt.AlignVCenter
@@ -112,6 +122,15 @@ Flickable {
             text: qsTr("Server %1 · IARU region %2 · round trip %3 ms · lost %4 · buffer %5 ms")
                   .arg(Radio.serverVersion).arg(Radio.region).arg(Radio.rttMs)
                   .arg(Radio.lostFrames).arg(Radio.jitterMs)
+            color: Ui.dim
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+        Label {
+            visible: Radio.connected
+            text: qsTr("Receive path: about %1 ms from the station's sound card to this one — half the round trip, a 10 ms frame, %2 ms queued here, and the denoise. The round trip above is the network alone.")
+                  .arg(page.pathMs).arg(Radio.jitterMs)
             color: Ui.dim
             font.pixelSize: 12
             wrapMode: Text.WordWrap

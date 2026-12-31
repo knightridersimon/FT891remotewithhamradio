@@ -22,6 +22,15 @@ struct DenoiseState {
     int    model     = kDenoiseModelVoice;
     double gain      = 1.0;     // after the denoiser, 0 to 2
     int    bufferMs  = 30;      // latency the server keeps for it
+    // How far the mix goes towards the denoised signal, 0 to 1. The core's own
+    // filtering takes some of the low end with the noise; at 1 the mix is the
+    // core alone (what this always did), and lower puts a share of the dry
+    // audio back — with an equal share of the noise that went with it.
+    double strength  = 1.0;
+    // What the model looks ahead, in ms, beyond the buffer above. The server
+    // measures it and reports it; the client never sets it. Zero when the core
+    // is not there, since then nothing is delayed.
+    int    lookAheadMs = 0;
 };
 
 } // namespace rr

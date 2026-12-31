@@ -1080,6 +1080,23 @@ void Ft891Bridge::setDenoiseBuffer(int ms)
     pushDenoise();
 }
 
+void Ft891Bridge::setDenoiseStrength(double s)
+{
+    if (qFuzzyCompare(s, m_denoise.strength)) return;
+    m_denoise.strength = s;
+    pushDenoise();
+}
+
+// The DEFAULT key: what the page shipped with, and what the station ran before
+// any of the three could be moved.
+void Ft891Bridge::resetDenoiseSettings()
+{
+    m_denoise.gain      = 1.0;
+    m_denoise.bufferMs  = 30;
+    m_denoise.strength  = 1.0;
+    pushDenoise();
+}
+
 void Ft891Bridge::pushDenoise()
 {
     // The keys follow the request at once — a knob must not wait for the
@@ -1090,7 +1107,8 @@ void Ft891Bridge::pushDenoise()
                               Q_ARG(bool, m_denoise.enabled),
                               Q_ARG(int, m_denoise.model),
                               Q_ARG(double, m_denoise.gain),
-                              Q_ARG(int, m_denoise.bufferMs));
+                              Q_ARG(int, m_denoise.bufferMs),
+                              Q_ARG(double, m_denoise.strength));
 }
 
 void Ft891Bridge::setRxGain(double v)

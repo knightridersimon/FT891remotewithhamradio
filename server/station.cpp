@@ -100,6 +100,7 @@ StationConfig loadStationConfig(QSettings &s)
     n.denoise.bufferMs = qBound(kDenoiseMinBufferMs,
                                 s.value(QStringLiteral("denoiseBuffer"), 30).toInt(),
                                 kDenoiseMaxBufferMs);
+    n.denoise.strength = qBound(0.0, s.value(QStringLiteral("denoiseStrength"), 1.0).toDouble(), 1.0);
 
     CwKeyerConfig &k = c.keyer;
     k.enabled      = s.value(QStringLiteral("cwEnable"), false).toBool();
@@ -148,6 +149,7 @@ void saveStationConfig(QSettings &s, const StationConfig &c)
     s.setValue(QStringLiteral("denoiseModel"), n.denoise.model);
     s.setValue(QStringLiteral("denoiseGain"), n.denoise.gain);
     s.setValue(QStringLiteral("denoiseBuffer"), n.denoise.bufferMs);
+    s.setValue(QStringLiteral("denoiseStrength"), n.denoise.strength);
 
     const CwKeyerConfig &k = c.keyer;
     s.setValue(QStringLiteral("cwEnable"), k.enabled);

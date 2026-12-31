@@ -1,3 +1,15 @@
+ft891remote (0.1.29) stable; urgency=medium
+
+  * HamNoise's neural denoise runs inside the server, on the audio
+    received from the radio: no browser, no virtual cable.
+  * DNR page: a STRENGTH slider, and a DEFAULT key for the three of them.
+  * Latency: the round trip is labelled as the network's, the receive
+    path is estimated on the settings page, the denoise's own delay is
+    shown on the DNR page.
+  * Client: an Android build (arm64).
+
+ -- FT891Remote Community <noreply@ft891remote.invalid>  Thu, 31 Dec 2026 00:00:00 +0000
+
 ft891remote (0.1.28) stable; urgency=medium
 
   * After an ATU cycle the tuner is shown ON, and the TUNE key stays lit

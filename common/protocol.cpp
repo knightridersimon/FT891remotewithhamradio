@@ -94,6 +94,9 @@ QJsonObject denoiseToJson(const DenoiseState &s)
     o["model"]  = s.model;
     o["gain"]   = s.gain;
     o["buffer"] = s.bufferMs;
+    o["strength"] = s.strength;
+    // What the model looks ahead, which the client cannot know on its own.
+    o["look"]   = s.lookAheadMs;
     return o;
 }
 
@@ -106,6 +109,8 @@ DenoiseState denoiseFromJson(const QJsonObject &o)
                       ? kDenoiseModelCw : kDenoiseModelVoice;
     d.gain      = qBound(0.0, o["gain"].toDouble(1.0), 2.0);
     d.bufferMs  = qBound(kDenoiseMinBufferMs, o["buffer"].toInt(30), kDenoiseMaxBufferMs);
+    d.strength  = qBound(0.0, o["strength"].toDouble(1.0), 1.0);
+    d.lookAheadMs = qMax(0, o["look"].toInt());
     return d;
 }
 

@@ -94,6 +94,7 @@ private:
     QComboBox *m_denoiseModel = nullptr;
     QDoubleSpinBox *m_denoiseGain = nullptr;
     QSpinBox  *m_denoiseBuffer = nullptr;
+    QDoubleSpinBox *m_denoiseStrength = nullptr;
     QProgressBar *m_rxMeter = nullptr;
     QProgressBar *m_txMeter = nullptr;
 

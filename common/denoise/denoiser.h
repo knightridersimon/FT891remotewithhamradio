@@ -7,10 +7,12 @@
 //
 // This class is that pipeline in C++, so the audio never leaves the process:
 // the browser, the virtual cable and their buffers are gone, and what remains
-// is the core's own look-ahead plus the buffer the operator chooses. The three
+// is the core's own look-ahead plus the buffer the operator chooses. The
 // parameters of the web page that still make sense here are kept as they were
 // there — on/off, model, gain and buffer — because the client's keys are the
-// keys the page had.
+// keys the page had. STRENGTH is the one addition: the core's filtering costs
+// some of the low end, and it is the share of the denoised signal in the mix
+// that buys it back.
 //
 // The core is HamNoise's own (see core_abi.h). Without it available() is false
 // and process() is a no-op, so a server built without the engine adds neither
@@ -48,8 +50,9 @@ public:
     bool available() const { return m_available; }
     const DenoiseState &state() const { return m_state; }
 
-    // What the operator asked for: on/off, model, gain, buffer. Values are
-    // clamped here, so the echo the client receives is what the server kept.
+    // What the operator asked for: on/off, model, gain, buffer, strength.
+    // Values are clamped here, so the echo the client receives is what the
+    // server kept.
     void setState(const DenoiseState &s);
 
     // Forget every buffer: at the end of a transmission, on a reconnect, when

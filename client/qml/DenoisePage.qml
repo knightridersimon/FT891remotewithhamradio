@@ -7,6 +7,11 @@
 // the denoiser; BUFFER is the audio the station keeps in hand in front of it.
 // The buffer is where the delay comes from — the web page held 90 ms of it by
 // default, most of what this removes.
+//
+// STRENGTH is the one key the page did not have: the network's filtering takes
+// some of the low end with the noise, and this is how much of the denoised
+// signal the mix keeps. At 100 % the core alone, which is what the station did
+// before the slider existed; DEFAULT puts all three back to that.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -24,8 +29,9 @@ Flickable {
     // out of the path, so that they can be set before putting it back in.
     readonly property bool usable: live && core
 
-    function pushGain()   { if (live) Radio.setDenoiseGain(gainSlider.value) }
-    function pushBuffer() { if (live) Radio.setDenoiseBuffer(Math.round(bufferSlider.value)) }
+    function pushGain()     { if (live) Radio.setDenoiseGain(gainSlider.value) }
+    function pushBuffer()   { if (live) Radio.setDenoiseBuffer(Math.round(bufferSlider.value)) }
+    function pushStrength() { if (live) Radio.setDenoiseStrength(strengthSlider.value) }
 
     ColumnLayout {
         id: col
@@ -79,12 +85,20 @@ Flickable {
                 lampColor: page.core ? Ui.ok : Ui.warn
                 onClicked: { }
             }
+            PanelKey {
+                Layout.fillWidth: true
+                implicitWidth: 80
+                label: qsTr("DEFAULT")
+                sub: "1.00× 30ms 100%"
+                enabled: page.usable
+                onClicked: Radio.resetDenoiseSettings()
+            }
         }
 
         // ---------------------------------------------------------- levels
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("GAIN"); color: Ui.dim; Layout.preferredWidth: 52 }
+            Label { text: qsTr("GAIN"); color: Ui.dim; Layout.preferredWidth: 64 }
             Slider {
                 id: gainSlider
                 Layout.fillWidth: true
@@ -110,7 +124,7 @@ Flickable {
 
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("BUFFER"); color: Ui.dim; Layout.preferredWidth: 52 }
+            Label { text: qsTr("BUFFER"); color: Ui.dim; Layout.preferredWidth: 64 }
             Slider {
                 id: bufferSlider
                 Layout.fillWidth: true
@@ -134,6 +148,51 @@ Flickable {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            Label { text: qsTr("STRENGTH"); color: Ui.dim; Layout.preferredWidth: 64 }
+            Slider {
+                id: strengthSlider
+                Layout.fillWidth: true
+                from: 0; to: 1; stepSize: 0.05
+                enabled: page.usable
+                onMoved: strengthTimer.restart()
+                onPressedChanged: if (!pressed) page.pushStrength()
+                Binding {
+                    target: strengthSlider; property: "value"
+                    value: Radio.denoiseStrength
+                    when: !strengthSlider.pressed && !strengthTimer.running
+                    restoreMode: Binding.RestoreNone
+                }
+            }
+            Label {
+                text: Math.round(strengthSlider.value * 100) + "%"
+                color: strengthSlider.pressed ? Ui.accent : Ui.dim
+                font.family: Ui.mono
+                horizontalAlignment: Text.AlignRight
+                Layout.preferredWidth: 52
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("STRENGTH is how much of the denoised signal goes out: below 100 % the station mixes the audio as received back in, so part of the bass the filtering takes comes back with an equal share of the noise. 100 % is the denoise alone.")
+            color: Ui.dim
+            font.pixelSize: 11
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: page.core && Radio.denoiseOn
+            text: qsTr("In the path now: %1 ms of buffer and %2 ms of look-ahead, %3 ms added to the receive audio.")
+                  .arg(Radio.denoiseBufferMs).arg(Radio.denoiseLookAheadMs)
+                  .arg(Radio.denoiseBufferMs + Radio.denoiseLookAheadMs)
+            color: Ui.dim
+            font.pixelSize: 11
+            wrapMode: Text.WordWrap
+        }
+
         Label {
             Layout.fillWidth: true
             text: qsTr("A slider on the move sends the whole setting: the station keeps only where the knob stopped. Too small a buffer breaks the audio up; the station's sound-card buffer and the network jitter come on top of it.")
@@ -143,6 +202,7 @@ Flickable {
         }
     }
 
-    Timer { id: gainTimer;   interval: 120; onTriggered: page.pushGain() }
-    Timer { id: bufferTimer; interval: 120; onTriggered: page.pushBuffer() }
+    Timer { id: gainTimer;     interval: 120; onTriggered: page.pushGain() }
+    Timer { id: bufferTimer;   interval: 120; onTriggered: page.pushBuffer() }
+    Timer { id: strengthTimer; interval: 120; onTriggered: page.pushStrength() }
 }

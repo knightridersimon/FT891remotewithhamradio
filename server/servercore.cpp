@@ -425,6 +425,7 @@ void ServerCore::handleCommand(const QString &c, const QJsonObject &o)
         if (o.contains(QStringLiteral("model")))  s.model    = o["model"].toInt();
         if (o.contains(QStringLiteral("gain")))   s.gain     = o["gain"].toDouble();
         if (o.contains(QStringLiteral("buffer"))) s.bufferMs = o["buffer"].toInt();
+        if (o.contains(QStringLiteral("strength"))) s.strength = o["strength"].toDouble();
         applyDenoise(s);
         return;
     }

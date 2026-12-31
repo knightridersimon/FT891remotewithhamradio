@@ -472,14 +472,16 @@ void ClientCore::setSpeechSettings(const rr::SpeechSettings &s)
     m_speech.configure(AudioEngine::kAudioRate, s);
 }
 
-void ClientCore::setDenoise(bool on, int model, double gain, int bufferMs)
+void ClientCore::setDenoise(bool on, int model, double gain, int bufferMs,
+                            double strength)
 {
     if (!m_authenticated) return;
     // Only what the operator moved: the rest is the server's to keep, and it
     // answers with everything either way.
     sendJson(QJsonObject{{"t", "cmd"}, {"c", "den"},
                          {"on", on}, {"model", model},
-                         {"gain", gain}, {"buffer", bufferMs}});
+                         {"gain", gain}, {"buffer", bufferMs},
+                         {"strength", strength}});
 }
 
 void ClientCore::sendPttPacket(bool on)

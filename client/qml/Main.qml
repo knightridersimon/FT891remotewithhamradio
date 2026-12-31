@@ -54,7 +54,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 text: Radio.retrying ? Radio.retryText
-                      : Radio.connected ? (Radio.radioOn ? Radio.host + " · " + Radio.rttMs + " ms"
+                      : Radio.connected ? (Radio.radioOn ? Radio.host + " · RTT " + Radio.rttMs + " ms"
                                                          : Radio.radioStatus)
                       : qsTr("Not connected")
                 color: Ui.dim

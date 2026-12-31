@@ -150,6 +150,10 @@ class Ft891Bridge : public QObject, public VolumePttSink {
     Q_PROPERTY(int    denoiseModel     READ denoiseModel     NOTIFY denoiseChanged)
     Q_PROPERTY(double denoiseGain      READ denoiseGain      NOTIFY denoiseChanged)
     Q_PROPERTY(int    denoiseBufferMs  READ denoiseBufferMs  NOTIFY denoiseChanged)
+    Q_PROPERTY(double denoiseStrength  READ denoiseStrength  NOTIFY denoiseChanged)
+    // What the model looks ahead, in ms, beyond the buffer: the server's own
+    // figure, since only it holds the core.
+    Q_PROPERTY(int    denoiseLookAheadMs READ denoiseLookAheadMs NOTIFY denoiseChanged)
 
     // ------------------------------------------------------------ stats
     Q_PROPERTY(int rttMs        READ rttMs      NOTIFY statsChanged)
@@ -260,6 +264,9 @@ public:
     Q_INVOKABLE void setDenoiseModel(int model);   // 0 CW, 1 voice
     Q_INVOKABLE void setDenoiseGain(double gain);  // 0 to 2
     Q_INVOKABLE void setDenoiseBuffer(int ms);     // 15 to 240
+    Q_INVOKABLE void setDenoiseStrength(double s);  // 0 to 1: share of the core
+    // The keys of the DNR page as the web page had them: 1.00×, 30 ms, 100 %.
+    Q_INVOKABLE void resetDenoiseSettings();
 
     // ----------------------------------------------------- properties
     bool connected() const { return m_connected; }
@@ -382,6 +389,8 @@ public:
     int    denoiseModel()     const { return m_denoise.model; }
     double denoiseGain()      const { return m_denoise.gain; }
     int    denoiseBufferMs()  const { return m_denoise.bufferMs; }
+    double denoiseStrength()  const { return m_denoise.strength; }
+    int    denoiseLookAheadMs() const { return m_denoise.lookAheadMs; }
 
     // VolumePttSink
     bool volumePttWanted() const override { return m_pttOnVolumeKey; }

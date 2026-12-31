@@ -3,6 +3,34 @@
 Every fix and every feature moves the version: `./bump_version.sh patch|minor|major "what changed"`
 updates CMakeLists.txt, this file, the Debian changelog and the AppStream release list together.
 
+## 0.1.29 — 2026-12-31
+
+- HamNoise's denoise now runs inside the server, on the audio the radio
+  receives. denoise.wasm — the two INT8 networks, the vectorised kernel, one
+  self-contained memory — is embedded in the executable and run by
+  wasm-micro-runtime, so the browser, the virtual cable and their buffers are
+  gone from the path. Windows has no SIMD in WAMR's interpreter, so the module
+  is ahead-of-time compiled at build time and the server loads denoise.aot.
+  Without the core the receive audio is sent untouched, and the client's DNR
+  page says so.
+- DNR page: the keys of the HamNoise page — DENOISE, MODEL, GAIN, BUFFER.
+- DNR page: STRENGTH, which the page never had. The network's filtering takes
+  some of the low end away with the noise; below 100 % the station mixes the
+  audio as received back in, so part of that bass returns with an equal share
+  of the noise. 100 % is the denoise alone, which is what the station did
+  before the slider existed.
+- DNR page: a DEFAULT key, putting gain, buffer and strength back to 1.00×,
+  30 ms and 100 % — the same settings in one press.
+- Latency, which was one unexplained number: the round trip in the header is
+  the network's, and now says so. The settings page estimates the receive
+  path — half the round trip, a frame at the station, what waits in this
+  client's playback queue and the denoise — and the DNR page shows what the
+  denoiser adds: its buffer and the model's look-ahead, which the server now
+  reports.
+- Denoise settings are kept by the server (denoiseStrength), and its own
+  window has a strength field beside gain and buffer.
+- Client: an Android build, arm64, same program as the desktop's.
+
 ## 0.1.28 — 2026-09-27
 
 - After an ATU cycle the client stayed on "Start tuning" although the

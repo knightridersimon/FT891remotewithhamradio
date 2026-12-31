@@ -298,6 +298,17 @@ QWidget *ServerWindow::buildAudioPage()
                                    "too low and the audio breaks up."));
     f->addRow(tr("Denoise buffer"), m_denoiseBuffer);
 
+    m_denoiseStrength = new QDoubleSpinBox;
+    m_denoiseStrength->setRange(0.0, 100.0); m_denoiseStrength->setSingleStep(5.0);
+    m_denoiseStrength->setDecimals(0);
+    m_denoiseStrength->setValue(100.0); m_denoiseStrength->setSuffix(tr(" %"));
+    m_denoiseStrength->setToolTip(tr("How much of the denoised signal goes out. The network's "
+                                     "filtering costs some of the low end: lowering this mixes "
+                                     "the audio as received back in, bass included, with an "
+                                     "equal share of the noise it had removed. 100 % is the "
+                                     "denoise alone."));
+    f->addRow(tr("Denoise strength"), m_denoiseStrength);
+
 
     m_rxMeter = new QProgressBar; m_rxMeter->setRange(0, 100); m_rxMeter->setTextVisible(false);
     m_txMeter = new QProgressBar; m_txMeter->setRange(0, 100); m_txMeter->setTextVisible(false);
@@ -693,6 +704,7 @@ StationConfig ServerWindow::configFromUi() const
     n.denoise.model    = m_denoiseModel->currentData().toInt();
     n.denoise.gain     = m_denoiseGain->value();
     n.denoise.bufferMs = m_denoiseBuffer->value();
+    n.denoise.strength = m_denoiseStrength->value() / 100.0;
 
     CwKeyerConfig &k = c.keyer;
     k.enabled      = m_cwEnable->isChecked();
@@ -895,6 +907,7 @@ void ServerWindow::loadSettings()
     m_denoiseModel->setCurrentIndex(qMax(0, m_denoiseModel->findData(c.server.denoise.model)));
     m_denoiseGain->setValue(c.server.denoise.gain);
     m_denoiseBuffer->setValue(c.server.denoise.bufferMs);
+    m_denoiseStrength->setValue(c.server.denoise.strength * 100.0);
 
     m_cwEnable->setChecked(c.keyer.enabled);
     m_cwLine->setCurrentText(c.keyer.line);

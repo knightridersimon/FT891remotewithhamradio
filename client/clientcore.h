@@ -68,8 +68,9 @@ public slots:
     void setGains(float rx, float tx);
     void setJitterMs(int ms);
     void setSpeechSettings(const rr::SpeechSettings &s);
-    // The receive denoise of the station: on/off, model, gain, buffer.
-    void setDenoise(bool on, int model, double gain, int bufferMs);
+    // The receive denoise of the station: on/off, model, gain, buffer,
+    // strength.
+    void setDenoise(bool on, int model, double gain, int bufferMs, double strength);
     void setInputDevice(int deviceIndex);
     void setOutputDevice(int deviceIndex);
     void setAutoReconnect(bool on);
