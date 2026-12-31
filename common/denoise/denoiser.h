@@ -111,6 +111,10 @@ private:
     size_t m_rampLeft = 0;
     int    m_fade = 1;
     int    m_fadeLeft = 0;
+    // How far the mix has gone towards the denoised signal: it follows the
+    // operator's strength a hop at a time, so that the DEFAULT key is not a
+    // step in the audio.
+    float  m_depth = 1.0f;
     float  m_lastOut = 0.0f;
 };
 

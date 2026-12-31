@@ -16,6 +16,11 @@ static constexpr double kOutputRampSeconds = 0.03;
 // frames, but nothing here may depend on the caller's frame count.
 static constexpr size_t kBlock = 960;
 
+// How fast the strength takes effect: a twentieth of the range per hop, so the
+// whole of it in 200 ms. A slider moves in steps of that size by itself; the
+// DEFAULT key does not, and a jump there would be a click.
+static constexpr float kDepthStep = 0.05f;
+
 Denoiser::Denoiser()
     : m_in(kBlock, 0.0f)
     , m_hopIn(kHop, 0.0f)
@@ -114,6 +119,7 @@ void Denoiser::resetStreaming()
     std::fill(m_hopIn.begin(), m_hopIn.end(), 0.0f);
     std::fill(m_hopMix.begin(), m_hopMix.end(), 0.0f);
     resetDryDelay();
+    m_depth = float(m_state.strength);
     m_primed = false;
     m_rampLeft = 0;
     m_lastOut = 0.0f;
@@ -186,6 +192,9 @@ void Denoiser::pushCoreSample(float x)
 
     const int produced = coreProcess(m_state.enabled ? 1 : 0);
     if (produced >= 0) {
+        const float target = float(m_state.strength);
+        if (m_depth < target)      m_depth = std::min(target, m_depth + kDepthStep);
+        else if (m_depth > target) m_depth = std::max(target, m_depth - kDepthStep);
         for (int i = 0; i < kHop; ++i) {
             const float dry = nextDelayedDry(m_hopIn[size_t(i)]);
             const float wet = produced > 0 ? m_hopOut[size_t(i)] : 0.0f;
@@ -193,7 +202,7 @@ void Denoiser::pushCoreSample(float x)
             // STRENGTH is how far the crossfade goes: at the default, 1, this
             // is exactly the mix it always was; lower leaves part of the dry
             // signal — its bass included — in place of the denoised one.
-            const float depth = fade * float(m_state.strength);
+            const float depth = fade * m_depth;
             m_hopMix[size_t(i)] = m_state.enabled ? dry + (wet - dry) * depth : dry;
         }
         const int n = m_up.process(m_hopMix.data(), kHop, m_upOut.data(), int(m_upOut.size()));
