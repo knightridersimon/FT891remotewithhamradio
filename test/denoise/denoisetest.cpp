@@ -53,7 +53,9 @@ bool readWav(const char *path, Wav &wav, std::string &why)
     std::fseek(f, 0, SEEK_END);
     const long size = std::ftell(f);
     std::fseek(f, 0, SEEK_SET);
-    std::vector<unsigned char> raw(size_t(size));
+    // static_cast, not size_t(size): that reads as a function declaration,
+    // and raw would then be a function rather than the buffer.
+    std::vector<unsigned char> raw(static_cast<size_t>(size));
     if (std::fread(raw.data(), 1, raw.size(), f) != raw.size()) {
         std::fclose(f);
         why = "cannot read the file";
@@ -277,7 +279,7 @@ int main(int argc, char **argv)
     double worst = 0.0, total = 0.0;
     std::vector<double> costs;
     size_t done = 0;
-    std::vector<int16_t> chunk(size_t(frames));
+    std::vector<int16_t> chunk(static_cast<size_t>(frames));
 
     while (done < wav.samples.size()) {
         const size_t n = std::min<size_t>(size_t(frames), wav.samples.size() - done);
