@@ -1,20 +1,40 @@
-# FT891Remote
+# FT891Remote — remote operation of an FT-891, with HamNoise inside
 
 Remote operation of a **Yaesu FT-891** over a network: two-way audio, PTT,
 and every setting the radio exposes over CAT — the FUNCTION keys, CW and FM
 settings, the keyer memories and the whole MENU, 01 AGC to 18 VERSION — from a
 desktop or an Android phone.
 
-FT891Remote is derived from RemoteRig, a general remote-station program built
-on Hamlib. This one drops Hamlib and speaks the FT-891's own CAT protocol, so
-that nothing the radio can do is out of reach, and so that every control is
-laid out the way the radio lays it out.
+This repository is two projects brought together.
+
+- **FT891Remote**, the program itself, derived from RemoteRig: a general
+  remote-station program built on Hamlib that drops Hamlib here and speaks the
+  FT-891's own CAT protocol, so that nothing the radio can do is out of reach
+  and every control is laid out the way the radio lays it out.
+- **HamNoise**, neural noise reduction for amateur radio audio, written to run
+  entirely at the station. Its core — the two INT8 networks and the kernel that
+  runs them — is now compiled into the server and works on the audio the radio
+  receives: no browser, no virtual cable, no second sound card, and no extra
+  latency from a second program. The client has its own **DNR** page for it, and
+  the whole of HamNoise's own introduction is further down.
 
 ```
  FT-891 ──USB── server ──── network (TCP control, UDP audio) ──── client
          CAT    ft891remote-server                                ft891remote
-         audio  (Linux, Windows, Raspberry Pi)                    (desktop, Android)
+         audio  + HamNoise denoise                                (desktop, Android)
 ```
+
+## Downloads
+
+Every release carries one archive with both programs and the Android client:
+
+- `ft891remote-<version>-server-client-android.zip` — `server/` and `client/`
+  for Windows x64, and `android/ft891remote_<version>-android-arm64.apk`;
+- the same APK on its own, for a phone that has no use for the rest.
+
+[Releases](https://github.com/knightridersimon/FT891remotewithhamradio/releases).
+The Debian package for Linux and the Raspberry Pi is built on the machine that
+will run it, with `./make_deb.sh` — see **Building** below.
 
 ## Screenshots
 
@@ -55,9 +75,10 @@ client on one machine.
 - Two-way audio at 48 kHz, Opus or 16-bit PCM, optional ChaCha20 encryption
   — as in RemoteRig.
 - Denoise of the receive audio inside the server: HamNoise's neural network,
-  with its two models (CW and voice), its gain and its buffer, on the audio
-  the radio sends — where a browser and a virtual cable used to sit. The keys
-  are on the client's **DNR** page.
+  with its two models (CW and voice), its gain, its buffer and its strength, on
+  the audio the radio sends — where a browser and a virtual cable used to sit.
+  The keys are on the client's **DNR** page, and the server's window has the
+  same settings, kept with the rest of the station's configuration.
 
 **Client** — one Qt Quick program for the desktop and Android.
 
@@ -84,10 +105,51 @@ client on one machine.
   tone frequency nor its name: the FT-891 does not send or take them.
 - CW page: keyboard, speed, eight macros with `{MYCALL}`, the radio's five
   keyer memories (edit and play), and the CW SETTING keys.
+- **DNR page**: DENOISE puts the core in the path or takes it out, MODEL
+  chooses between the CW and the voice network, GAIN sets the level after it,
+  BUFFER is the audio the station keeps in hand, and **STRENGTH** is how far the
+  mix goes towards the denoised signal — below 100 % a share of the audio as
+  received comes back, and with it the low end the filtering takes away with the
+  noise, at the price of an equal share of that noise. 100 % is the denoise
+  alone. **DEFAULT** puts gain, buffer and strength back to 1.00×, 30 ms and
+  100 % in one press. The page shows what all of it costs: the buffer, the
+  look-ahead the server measures, and the sum of the two.
 - A rigctld-compatible port on 127.0.0.1:4532 for WSJT-X or fldigi
   (frequency, mode, split, PTT), push-to-talk on the space bar or on the
   phone's volume-down key. Every CAT command of the radio has its control in
   the pages: the client sends no raw CAT frames.
+- The settings page says what the delay is: the round trip in the header is the
+  network's alone, and the receive path — half of it, a frame at the station,
+  what waits in this client's playback queue and the denoise — is estimated
+  beside it.
+
+## HamNoise
+
+HamNoise is an entirely local neural-network noise reduction system for radio communications.
+
+The project supports both CW and voice operation, including modes such as SSB, and runs as a web application in the browser. In FT891Remote the same core is compiled into the server instead, so the browser, the virtual cable and their buffers are gone from the path — what is left is the core's own look-ahead plus the buffer the operator chooses.
+
+Because the signal processing runs locally, HamNoise is suitable for offline environments and low-latency operation at the station.
+
+### Web Demo
+
+https://e04.github.io/HamNoise/
+
+### Sample Audio
+
+https://github.com/user-attachments/assets/69531c85-8816-4ccc-94bf-dc02f85d64b3
+
+https://github.com/user-attachments/assets/e407554f-b80c-4428-b30c-ae4cf4efa6b9
+
+### Comparison
+
+- [RNNoise](https://github.com/xiph/rnnoise): Runs in real time, but it is a general-purpose voice denoiser and is not tuned for amateur radio audio.
+- [RE-USE](https://huggingface.co/nvidia/RE-USE): High-quality results, but it processes whole files and cannot run in real time.
+- [RM Noise](https://ournetplace.com/rm-noise/): Processing runs on a remote server, so it needs an internet connection and adds network latency.
+
+### License
+
+MIT, the same licence as this program. See [LICENSE.txt](LICENSE.txt).
 
 ## The radio
 
@@ -194,14 +256,19 @@ test signal if it is given no recording.
 
 Two figures worth knowing before deploying it. The networks look 5 hops ahead
 (50 ms at 9.6 kHz), so the denoise adds 50 ms of its own — on top of the
-buffer, which is where the client's BUFFER key comes in. And the module is not
-cheap: 4.5 MB of weights are streamed ten times a second, which measured at
-about 12 ms per 10 ms hop on a throttled 1.4 GHz laptop core under a compiled
-runtime. A browser JIT keeps up on an ordinary desktop, but this server runs
-the fast interpreter, which is several times slower: run `test/denoise` on
-the machine that will do the work, and if a hop costs more than about 8 ms,
-compile the module ahead of time with wasm-micro-runtime's `wamrc` (the
-runtime loads the resulting `.aot` unchanged) or leave the denoise off.
+buffer, which is where the client's BUFFER key comes in. The server measures
+that look-ahead and sends it with the rest of the denoise settings, so the DNR
+page can add the two up rather than leave the delay to be guessed at. And the
+module is not cheap: 4.5 MB of weights are streamed ten times a second, which
+measured at about 12 ms per 10 ms hop on a throttled 1.4 GHz laptop core under
+a compiled runtime. A browser JIT keeps up on an ordinary desktop, but this
+server runs the fast interpreter, which is several times slower: run
+`test/denoise` on the machine that will do the work, and if a hop costs more
+than about 8 ms, compile the module ahead of time with wasm-micro-runtime's
+`wamrc` (the runtime loads the resulting `.aot` unchanged) or leave the denoise
+off. A Windows build has to do it: the runtime there is built without SIMD, so
+a module with vector instructions is refused, and the Windows workflow compiles
+`denoise.aot` with `wamrc --size-level=0` and embeds that instead.
 
 ### Windows: an installer
 
@@ -305,10 +372,12 @@ udpPort=7301
 audioIn=USB Audio CODEC
 audioOut=USB Audio CODEC
 ; HamNoise's denoise on the receive audio: on/off, CW (0) or voice (1),
-; its gain, and the buffer it keeps in hand.
+; its gain, how far the mix goes towards the denoised signal (0 to 1),
+; and the buffer it keeps in hand.
 denoise=true
 denoiseModel=1
 denoiseGain=1
+denoiseStrength=1
 denoiseBuffer=30
 ; IARU region of the band-edge guard.
 region=1
@@ -368,6 +437,9 @@ offers only the steps the current mode has.
 ## Differences from RemoteRig
 
 - No Hamlib: the server drives the FT-891 directly, and only the FT-891.
+- HamNoise's denoise is inside the server rather than in a browser page feeding
+  a virtual cable: one program at the station, one sound card, one buffer less,
+  and its keys are on the client's DNR page.
 - A new control protocol (magic `F891`): the two programs do not talk to each
   other. The audio path, the encryption and the handshake are RemoteRig's.
 - One Qt Quick client for desktop and Android instead of a Widgets client and
@@ -378,7 +450,7 @@ offers only the steps the current mode has.
 ## Licence
 
 MIT — see [LICENSE.txt](LICENSE.txt). FT891Remote contains code from
-RemoteRig, under the same licence.
+RemoteRig and HamNoise's denoise core and adapters, under the same licence.
 
 Yaesu and FT-891 are trademarks of their owner, used here only to say which
 radio this software works with. This project is not affiliated with or
