@@ -61,16 +61,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "vcpkg install failed" }
 
       - name: Configure
-        run: >
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-          -DVCPKG_APPLOCAL_DEPS=OFF
-          -DCMAKE_PREFIX_PATH="$env:QT_DIR"
-          -DQt6_DIR="$env:QT_DIR/lib/cmake/Qt6"
-          -DFT891_BUILD_TESTS=OFF
+        run: |
+          $log = "$env:RUNNER_TEMP/configure.log"
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_APPLOCAL_DEPS=OFF `
+            -DCMAKE_PREFIX_PATH="$env:QT_DIR" `
+            -DQt6_DIR="$env:QT_DIR/lib/cmake/Qt6" `
+            -DFT891_BUILD_TESTS=OFF 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            # The log needs a token to be fetched from outside; the job summary
+            # of a check run is readable without one, so the tail goes there.
+            "### Configure failed" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            Get-Content $log -Tail 150 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: |
+          $log = "$env:RUNNER_TEMP/build.log"
+          cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            "### Build failed" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            Get-Content $log -Tail 200 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
 
       - name: Deploy Qt and the audio libraries
         run: |

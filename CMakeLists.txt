@@ -166,6 +166,18 @@ if(FT891_DENOISE AND NOT ANDROID)
     set(WAMR_BUILD_APP_FRAMEWORK 0)
     set(WAMR_BUILD_SPEC_TEST     0)
     set(WAMR_BUILD_DEBUG         0)
+    # runtime_lib.cmake takes the sources of the platform layer from this name
+    # and has no default: left unset, it tries to include
+    # core/shared/platform//shared_platform.cmake and configure stops there.
+    if(APPLE)
+        set(WAMR_BUILD_PLATFORM "darwin")
+    elseif(WIN32)
+        set(WAMR_BUILD_PLATFORM "windows")
+    elseif(UNIX)
+        set(WAMR_BUILD_PLATFORM "linux")
+    else()
+        message(FATAL_ERROR "No wasm-micro-runtime platform for this system")
+    endif()
     # The runtime is C, and this project only asked for C++ until now.
     enable_language(C)
     include(${RR_WAMR_ROOT}/build-scripts/runtime_lib.cmake)
