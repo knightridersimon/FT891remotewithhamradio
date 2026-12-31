@@ -23,9 +23,11 @@ defaults:
     shell: pwsh
 
 env:
-  # The same Qt build_all.bat is written for. If the mirror does not have it:
-  #   python -m aqt list-qt windows desktop --arch 6.11
-  QT_VERSION: "6.11.2"
+  # Qt 6.9.3 rather than the newest: from 6.10 on the online repository is laid
+  # out per architecture (qt6_6112_msvc2022_64/Updates.xml), which aqtinstall
+  # 3.3 does not understand yet; on 6.9 it still finds qt6_693/qt6_693/Updates.xml.
+  # 6.9 is enough here: qt_add_big_resources, SerialPort and Quick are all older.
+  QT_VERSION: "6.9.3"
   QT_ROOT: "C:/Qt"
 
 jobs:
