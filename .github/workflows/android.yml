@@ -42,6 +42,9 @@ env:
   # readable error: only undefined symbols at link time.
   NDK_VERSION: "27.1.12297006"
   CMDLINE_TOOLS: "11076708"
+  # One build per job: the daemon buys nothing, and it outlives the build with
+  # the step's output pipe still in hand.
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
 
 jobs:
   android-arm64:
@@ -159,9 +162,24 @@ jobs:
           # deletes: a stale manifest or icon survives a source change.
           Remove-Item -Recurse -Force build-android/android-build -ErrorAction SilentlyContinue
           $log = "$env:RUNNER_TEMP/apk.log"
-          cmake --build build-android --target apk 2>&1 | Tee-Object -FilePath $log
-          if ($LASTEXITCODE -ne 0) {
-            $tail = ((Get-Content $log -Tail 30) -join " | ") -replace '%', '%25'
+          $err = "$env:RUNNER_TEMP/apk.err"
+          # Not piped into Tee-Object. Gradle's daemon inherits the pipe and
+          # holds its writing end open once the build is done, so the pipeline
+          # waits for an EOF that never comes: the first run of this workflow
+          # printed "Android package built successfully" and then sat there
+          # until the 90 minute timeout, APK and all. Waiting on the process
+          # itself cannot get stuck that way.
+          $p = Start-Process -FilePath cmake -PassThru -NoNewWindow `
+            -ArgumentList "--build", "build-android", "--target", "apk" `
+            -RedirectStandardOutput $log -RedirectStandardError $err
+          if (-not $p.WaitForExit(1800000)) {
+            $p.Kill()
+            throw "APK packaging did not finish in 30 minutes"
+          }
+          Get-Content $log -Tail 10
+          Get-Content $err -Tail 10
+          if ($p.ExitCode -ne 0) {
+            $tail = (((Get-Content $log -Tail 20) + (Get-Content $err -Tail 20)) -join " | ") -replace '%', '%25'
             Write-Output "::error title=APK packaging failed::$tail"
             exit 1
           }
