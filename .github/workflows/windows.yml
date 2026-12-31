@@ -50,11 +50,11 @@ jobs:
       - name: Install Qt
         run: |
           python -m pip install --disable-pip-version-check aqtinstall
-          # aqt installs qtbase alone unless the other modules are named:
-          # SerialPort for the server, declarative and its controls for the QML
-          # client.
+          # qtbase carries declarative and its controls; SerialPort is an addon
+          # and is not in the base package. QuickControls2 is part of
+          # declarative in Qt 6 and has no package of its own.
           python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 `
-            -m qtserialport qtdeclarative qtquickcontrols2 --outputdir $env:QT_ROOT
+            -m qtserialport --outputdir $env:QT_ROOT
           "$env:QT_DIR/bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Install PortAudio and Opus
