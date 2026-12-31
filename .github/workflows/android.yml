@@ -119,9 +119,17 @@ jobs:
       - name: Configure
         run: |
           $log = "$env:RUNNER_TEMP/configure.log"
+          cmake --version | Select-Object -First 1
+          ninja --version
+          # -G Ninja is not a preference. Cross-compiling for Android only
+          # works with it; left alone, CMake picks the newest Visual Studio,
+          # and its generator fails before compiling anything while asking
+          # MSBuild for VCTargetsPath (VS 18 on the runner answers with an
+          # error about BaseOutputPath and Configuration='Debug').
+          #
           # qt-cmake.bat picks the Qt toolchain file itself; naming the NDK
           # index here would override it and break the C++ library selection.
-          & "$env:QT_ANDROID/bin/qt-cmake.bat" -S . -B build-android `
+          & "$env:QT_ANDROID/bin/qt-cmake.bat" -S . -B build-android -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DQT_HOST_PATH="$env:QT_HOST" `
             -DANDROID_SDK_ROOT="$env:ANDROID_SDK_ROOT" `
