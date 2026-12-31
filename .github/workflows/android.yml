@@ -1,0 +1,198 @@
+name: Android build
+
+# Builds the QML client for the phone (arm64-v8a, the only ABI Play and every
+# phone released in the last few years use) and hands back one signed APK.
+#
+# Two halves of Qt are needed: the Android kit carries the libraries, the
+# desktop kit carries androiddeployqt and qmlimportscanner, which run on the
+# build machine. Both must be the same version.
+#
+# The signing key is generated on the runner: it is a throwaway, so the APK
+# installs and runs, but it cannot update an installation made with another
+# key. Nothing secret is needed for this workflow.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - "client/**"
+      - "common/**"
+      - "android/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/android.yml"
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  # 6.9.3 for the same reason as the Windows job: from 6.10 on the online
+  # repository is laid out per architecture and aqtinstall 3.3 cannot read it.
+  # Qt 6.9 drives Android Gradle Plugin 8, which is happy with platform 35.
+  QT_VERSION: "6.9.3"
+  QT_ROOT: "C:/Qt"
+  ANDROID_SDK_ROOT: "C:/AndroidSdk"
+  ANDROID_HOME: "C:/AndroidSdk"
+  # Platform the app is compiled against. Qt 6.9 was tested with 35; 36 needs
+  # Android Gradle Plugin 9 and the Qt 6.11 templates.
+  ANDROID_PLATFORM: "35"
+  BUILD_TOOLS: "35.0.0"
+  # NDK r27, the one Qt 6.9 was built with. A mismatch here produces no
+  # readable error: only undefined symbols at link time.
+  NDK_VERSION: "27.1.12297006"
+  CMDLINE_TOOLS: "11076708"
+
+jobs:
+  android-arm64:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Paths and version
+        run: |
+          "QT_HOST=$env:QT_ROOT/$env:QT_VERSION/msvc2022_64" |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "QT_ANDROID=$env:QT_ROOT/$env:QT_VERSION/android_arm64_v8a" |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "NDK_ROOT=$env:ANDROID_SDK_ROOT/ndk/$env:NDK_VERSION" |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # The APK name follows project() in CMakeLists.txt, as the desktop
+          # archives already do.
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(FT891Remote VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # JAVA_HOME is set by setup-java, and androiddeployqt, Gradle and
+      # apksigner all read it from there.
+
+      - name: Install Qt, host and Android
+        run: |
+          python -m pip install --disable-pip-version-check aqtinstall
+          # No -m switch on the Android package: Qt Quick is part of the base
+          # package there, and -m qtdeclarative does not exist.
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 `
+            --outputdir $env:QT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw "aqt could not install the desktop Qt" }
+          python -m aqt install-qt windows android $env:QT_VERSION android_arm64_v8a `
+            --outputdir $env:QT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw "aqt could not install the Android Qt" }
+
+      - name: Install the Android SDK, platform, build tools and NDK
+        run: |
+          $zip = "$env:RUNNER_TEMP/cmdline-tools.zip"
+          $url = "https://dl.google.com/android/repository/commandlinetools-win-$env:CMDLINE_TOOLS" + "_latest.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          # sdkmanager insists on cmdline-tools/latest/; the archive holds
+          # cmdline-tools/ and refuses to run from anywhere else.
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP/cmdline-tools" -Force
+          New-Item -ItemType Directory -Force "$env:ANDROID_SDK_ROOT/cmdline-tools" | Out-Null
+          if (Test-Path "$env:ANDROID_SDK_ROOT/cmdline-tools/latest") {
+            Remove-Item -Recurse -Force "$env:ANDROID_SDK_ROOT/cmdline-tools/latest"
+          }
+          Move-Item "$env:RUNNER_TEMP/cmdline-tools/cmdline-tools" `
+            "$env:ANDROID_SDK_ROOT/cmdline-tools/latest"
+
+          $sdkmanager = "$env:ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager.bat"
+          $yes = ("y`n" * 200)
+          $yes | & $sdkmanager --sdk_root="$env:ANDROID_SDK_ROOT" --licenses 2>&1 | Out-Null
+          $log = "$env:RUNNER_TEMP/sdkmanager.log"
+          $yes | & $sdkmanager --sdk_root="$env:ANDROID_SDK_ROOT" `
+            "platforms;android-$env:ANDROID_PLATFORM" `
+            "build-tools;$env:BUILD_TOOLS" `
+            "ndk;$env:NDK_VERSION" `
+            "platform-tools" 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $tail = ((Get-Content $log -Tail 15) -join " | ") -replace '%', '%25'
+            Write-Output "::error title=sdkmanager failed::$tail"
+            exit 1
+          }
+          "platforms:  $(Get-ChildItem "$env:ANDROID_SDK_ROOT/platforms" -Name)"
+          "build-tools: $(Get-ChildItem "$env:ANDROID_SDK_ROOT/build-tools" -Name)"
+          "ndk:        $(Get-ChildItem "$env:ANDROID_SDK_ROOT/ndk" -Name)"
+
+      - name: Configure
+        run: |
+          $log = "$env:RUNNER_TEMP/configure.log"
+          # qt-cmake.bat picks the Qt toolchain file itself; naming the NDK
+          # index here would override it and break the C++ library selection.
+          & "$env:QT_ANDROID/bin/qt-cmake.bat" -S . -B build-android `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DQT_HOST_PATH="$env:QT_HOST" `
+            -DANDROID_SDK_ROOT="$env:ANDROID_SDK_ROOT" `
+            -DANDROID_NDK_ROOT="$env:NDK_ROOT" `
+            -DRR_ANDROID_TARGET_SDK="$env:ANDROID_PLATFORM" `
+            -DFT891_BUILD_TESTS=OFF 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $tail = ((Get-Content $log -Tail 25) -join " | ") -replace '%', '%25'
+            Write-Output "::error title=cmake configure failed::$tail"
+            exit 1
+          }
+
+      - name: Build
+        run: |
+          $log = "$env:RUNNER_TEMP/build.log"
+          # Oboe and Opus are fetched from GitHub and built from source here.
+          cmake --build build-android --parallel 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $tail = ((Get-Content $log -Tail 25) -join " | ") -replace '%', '%25'
+            Write-Output "::error title=build failed::$tail"
+            exit 1
+          }
+
+      - name: Package the APK
+        run: |
+          # androiddeployqt copies android/ into android-build/ but never
+          # deletes: a stale manifest or icon survives a source change.
+          Remove-Item -Recurse -Force build-android/android-build -ErrorAction SilentlyContinue
+          $log = "$env:RUNNER_TEMP/apk.log"
+          cmake --build build-android --target apk 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $tail = ((Get-Content $log -Tail 30) -join " | ") -replace '%', '%25'
+            Write-Output "::error title=APK packaging failed::$tail"
+            exit 1
+          }
+          Get-ChildItem build-android/android-build/build/outputs/apk -Recurse -Filter *.apk |
+            Select-Object FullName, Length
+
+      - name: Sign the APK
+        run: |
+          $apkDir = "build-android/android-build/build/outputs/apk/release"
+          # "unsigned" contains "signed": exclude it explicitly.
+          $unsigned = Get-ChildItem $apkDir -Filter *-unsigned.apk |
+            Select-Object -First 1
+          if (-not $unsigned) { throw "no unsigned APK in $apkDir" }
+
+          # A throwaway key: enough to install, and its subject is visible in
+          # the certificate so nobody mistakes it for a release key.
+          $ks = "$env:RUNNER_TEMP/ci.keystore"
+          keytool -genkeypair -v -keystore $ks -alias ft891remote `
+            -keyalg RSA -keysize 2048 -validity 10000 `
+            -storepass ft891remote -keypass ft891remote `
+            -dname "CN=FT891Remote CI, O=FT891Remote, C=CN"
+          if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
+
+          $bt = "$env:ANDROID_SDK_ROOT/build-tools/$env:BUILD_TOOLS"
+          # zipalign before signing, never after: realigning breaks the
+          # signature.
+          & "$bt/zipalign.exe" -p -f 4 $unsigned.FullName build-android/aligned.apk
+          if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
+
+          $out = "ft891remote_v$env:APP_VERSION-android-arm64.apk"
+          & "$bt/apksigner.bat" sign --ks $ks --ks-key-alias ft891remote `
+            --ks-pass pass:ft891remote --key-pass pass:ft891remote `
+            --out $out build-android/aligned.apk
+          if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
+          & "$bt/apksigner.bat" verify --print-certs $out
+          "APK: $out ({0:N1} MiB)" -f ((Get-Item $out).Length / 1MB)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ft891remote-android-arm64
+          path: ft891remote_*-android-arm64.apk
+          if-no-files-found: error
