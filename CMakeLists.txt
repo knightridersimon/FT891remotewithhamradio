@@ -135,14 +135,22 @@ option(FT891_DENOISE "Run HamNoise's denoise core (denoise.wasm) in the server" 
 option(FT891_WAMR_DIR "wasm-micro-runtime checkout to use instead of fetching it" "")
 set(RR_DENOISE_CORE_SRC common/denoise/core_stub.cpp)
 set(RR_DENOISE_QRC "")
+# The resource the server opens. The module itself everywhere but Windows,
+# where it is the AOT file compiled from it (see further down).
+set(RR_DENOISE_MODULE ":/denoise/wasm/denoise.wasm")
+set(RR_DENOISE_MODULE_FILE "")
 if(FT891_DENOISE AND NOT ANDROID)
+    # One version for both halves: the runtime is built from this tag, and
+    # wamrc must come from the same release or the AOT file it writes may be
+    # refused by the runtime that reads it.
+    set(RR_WAMR_TAG "WAMR-2.4.6")
     if(FT891_WAMR_DIR)
         set(RR_WAMR_ROOT ${FT891_WAMR_DIR})
     else()
         include(FetchContent)
         FetchContent_Declare(wamr
             GIT_REPOSITORY https://github.com/bytecodealliance/wasm-micro-runtime.git
-            GIT_TAG        WAMR-2.4.6
+            GIT_TAG        ${RR_WAMR_TAG}
             GIT_SHALLOW    TRUE)
         # Populated rather than made available: only the runtime library is
         # wanted here, not the iwasm program built next to it.
@@ -155,7 +163,18 @@ if(FT891_DENOISE AND NOT ANDROID)
     # It imports nothing, so no libc and no WASI.
     set(WAMR_BUILD_INTERP        1)
     set(WAMR_BUILD_FAST_INTERP   1)
-    set(WAMR_BUILD_AOT           0)
+    # Windows cannot run the module through the interpreter. The SIMD proposal
+    # is implemented with SIMDe there, and runtime_lib.cmake switches SIMDe off
+    # on Windows — its C leans on GCC statement expressions, which MSVC does
+    # not accept — so the loader rejects the module with "v128 value type
+    # requires simd feature" and the receive audio comes out untouched. AOT is
+    # the way round it: wamrc compiles the module to machine code once, in this
+    # build, and the runtime only has to execute it.
+    if(WIN32)
+        set(WAMR_BUILD_AOT 1)
+    else()
+        set(WAMR_BUILD_AOT 0)
+    endif()
     set(WAMR_BUILD_JIT           0)
     set(WAMR_BUILD_FAST_JIT      0)
     set(WAMR_BUILD_SIMD          1)
@@ -187,11 +206,61 @@ if(FT891_DENOISE AND NOT ANDROID)
     set_target_properties(rr_wamr PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 
     set(RR_DENOISE_CORE_SRC common/denoise/wasmcore.cpp)
-    # 4.8 MB of module through a plain .qrc is a 30 MB C array for the compiler
-    # to chew on, which MSVC takes badly. Big resources put the bytes into an
-    # object file instead, and the resource is registered just the same.
-    qt_add_big_resources(RR_DENOISE_QRC ${CMAKE_CURRENT_SOURCE_DIR}/common/denoise/denoise.qrc)
-    message(STATUS "Denoise core: denoise.wasm, wasm-micro-runtime at ${RR_WAMR_ROOT}")
+    if(WIN32)
+        # wamrc is the AOT compiler, from the release the runtime was taken
+        # from. Kept in the build tree: once per build, and nothing to install.
+        set(RR_WAMRC ${CMAKE_CURRENT_BINARY_DIR}/wamrc/wamrc.exe)
+        if(NOT EXISTS ${RR_WAMRC})
+            set(RR_WAMRC_ZIP ${CMAKE_CURRENT_BINARY_DIR}/wamrc.zip)
+            message(STATUS "Downloading wamrc, the AOT compiler of ${RR_WAMR_TAG}")
+            file(DOWNLOAD
+                "https://github.com/bytecodealliance/wasm-micro-runtime/releases/download/${RR_WAMR_TAG}/wamrc-2.4.6-x86_64-windows-2022.zip"
+                ${RR_WAMRC_ZIP}
+                STATUS rr_download)
+            list(GET rr_download 0 rr_download_code)
+            if(NOT rr_download_code EQUAL 0)
+                list(GET rr_download 1 rr_download_why)
+                message(FATAL_ERROR "Could not download wamrc: ${rr_download_why}")
+            endif()
+            file(ARCHIVE_EXTRACT INPUT ${RR_WAMRC_ZIP}
+                 DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/wamrc)
+        endif()
+
+        set(RR_DENOISE_MODULE_FILE ${CMAKE_CURRENT_BINARY_DIR}/denoise.aot)
+        # --size-level=0 is the large code model: 64-bit relocations. The small
+        # and medium models assume the code and its data land within 2 GB, and
+        # with 4.5 MB of weights beside a 21 MB memory they do not: the loader
+        # then dies on "relocation truncated to fit IMAGE_REL_AMD64_ADDR32".
+        execute_process(
+            COMMAND ${RR_WAMRC} --size-level=0
+                    -o ${RR_DENOISE_MODULE_FILE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/common/denoise/wasm/denoise.wasm
+            RESULT_VARIABLE rr_wamrc_result
+            COMMAND_ERROR_IS_FATAL ANY)
+        # 4.8 MB of module through a plain .qrc is a 30 MB C array for the
+        # compiler to chew on, which MSVC takes badly. Big resources put the
+        # bytes into an object file instead, and the resource is registered
+        # just the same. The .qrc itself is written into the build tree,
+        # because that is where the AOT file sits.
+        file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/denoise_aot.qrc
+"<RCC>
+    <qresource prefix=\"/denoise\">
+        <file alias=\"wasm/denoise.aot\">denoise.aot</file>
+    </qresource>
+</RCC>
+")
+        qt_add_big_resources(RR_DENOISE_QRC ${CMAKE_CURRENT_BINARY_DIR}/denoise_aot.qrc)
+        set(RR_DENOISE_MODULE ":/denoise/wasm/denoise.aot")
+        message(STATUS "Denoise core: denoise.aot (compiled ahead of time), "
+                       "wasm-micro-runtime at ${RR_WAMR_ROOT}")
+    else()
+        # 4.8 MB of module through a plain .qrc is a 30 MB C array for the
+        # compiler to chew on, which MSVC takes badly. Big resources put the
+        # bytes into an object file instead, and the resource is registered
+        # just the same.
+        qt_add_big_resources(RR_DENOISE_QRC ${CMAKE_CURRENT_SOURCE_DIR}/common/denoise/denoise.qrc)
+        message(STATUS "Denoise core: denoise.wasm, wasm-micro-runtime at ${RR_WAMR_ROOT}")
+    endif()
 else()
     message(STATUS "Denoise core: off, the receive audio is passed through")
 endif()
@@ -282,6 +351,10 @@ if(FT891_BUILD_SERVER AND NOT ANDROID)
         ${RR_SERVER_RC}
     )
     target_link_libraries(ft891remote-server PRIVATE rr_cat Qt6::Widgets)
+    # Which resource carries the core: the module itself, or the AOT file
+    # compiled from it on Windows. servercore.cpp opens this path.
+    target_compile_definitions(ft891remote-server PRIVATE
+        RR_DENOISE_MODULE="${RR_DENOISE_MODULE}")
 endif()
 
 # ----------------------------------------------------------------- client
@@ -365,8 +438,15 @@ if(FT891_BUILD_TESTS AND NOT ANDROID)
             common/denoise/denoiser.cpp
             common/denoise/wasmcore.cpp)
         target_include_directories(ft891-denisetest PRIVATE common/denoise)
+        # The same bytes the server carries: the module, or on Windows the AOT
+        # file compiled from it, so that a run here is a run of the server.
+        if(RR_DENOISE_MODULE_FILE)
+            set(RR_DENOISE_TEST_MODULE ${RR_DENOISE_MODULE_FILE})
+        else()
+            set(RR_DENOISE_TEST_MODULE ${CMAKE_CURRENT_SOURCE_DIR}/common/denoise/wasm/denoise.wasm)
+        endif()
         target_compile_definitions(ft891-denisetest PRIVATE
-            DENOISE_WASM_PATH="${CMAKE_CURRENT_SOURCE_DIR}/common/denoise/wasm/denoise.wasm")
+            DENOISE_WASM_PATH="${RR_DENOISE_TEST_MODULE}")
         target_link_libraries(ft891-denisetest PRIVATE rr_wamr)
     endif()
 endif()

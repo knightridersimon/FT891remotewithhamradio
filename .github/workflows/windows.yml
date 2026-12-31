@@ -76,7 +76,7 @@ jobs:
             -DVCPKG_APPLOCAL_DEPS=OFF `
             -DCMAKE_PREFIX_PATH="$env:QT_DIR" `
             -DQt6_DIR="$env:QT_DIR/lib/cmake/Qt6" `
-            -DFT891_BUILD_TESTS=OFF 2>&1 | Tee-Object -FilePath $log
+            -DFT891_BUILD_TESTS=ON 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) {
             # A job summary is only shown in the web page; an annotation is
             # readable through the API without a token, so the tail of the
@@ -113,21 +113,64 @@ jobs:
         run: |
           $exe = "dist\server\ft891remote-server.exe"
           $bytes = [System.IO.File]::ReadAllBytes($exe)
-          # A WebAssembly module starts with \0asm 01 00 00 00, and the big
-          # resource carries it whole: those eight bytes must be in the image.
+          # Windows carries the module compiled ahead of time, so the image
+          # holds an AOT file, which starts with \0aot: 00 61 6F 74. The
+          # interpreter cannot run the module here at all — SIMD is done with
+          # SIMDe, and that is switched off on Windows — see CMakeLists.txt.
           $found = $false
           $i = -1
           while (($i = [System.Array]::IndexOf($bytes, [byte]0x61, $i + 1)) -ge 0) {
-            if ($i -ge 1 -and $i + 6 -lt $bytes.Length -and
-                $bytes[$i - 1] -eq 0x00 -and $bytes[$i + 1] -eq 0x73 -and
-                $bytes[$i + 2] -eq 0x6D -and $bytes[$i + 3] -eq 0x01 -and
-                $bytes[$i + 4] -eq 0x00) {
+            if ($i -ge 1 -and $i + 2 -lt $bytes.Length -and
+                $bytes[$i - 1] -eq 0x00 -and $bytes[$i + 1] -eq 0x6F -and
+                $bytes[$i + 2] -eq 0x74) {
               $found = $true
               break
             }
           }
-          "server exe: {0:N0} bytes, denoise.wasm embedded: {1}" -f $bytes.Length, $found
-          if (-not $found) { throw "denoise.wasm is not embedded in the server executable" }
+          "server exe: {0:N0} bytes, denoise.aot embedded: {1}" -f $bytes.Length, $found
+          if (-not $found) { throw "the AOT module is not embedded in the server executable" }
+
+      - name: Check the denoise core actually loads
+        run: |
+          # The step above only proves the bytes are in the image. This one
+          # loads them through the same rr_denoise and rr_wamr the server
+          # links, which is where a missing SIMD used to surface: at run time,
+          # in the operator's log, and nowhere else.
+          $log = "$env:RUNNER_TEMP\denoisetest.log"
+          cmake --build build --config Release --target ft891-denisetest 2>&1 |
+            Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $tail = ((Get-Content $log -Tail 20) -join " | ") -replace '%', '%25'
+            Write-Output "::error title=denoise test did not build::$tail"
+            exit 1
+          }
+
+          # A second of a 700 Hz tone, mono 48 kHz 16-bit: what the test wants,
+          # and enough for the denoiser to have something to chew on.
+          $rate = 48000
+          $data = New-Object byte[] ($rate * 2)
+          for ($i = 0; $i -lt $rate; $i++) {
+            $s = [int16]([math]::Sin(2 * [math]::PI * 700 * $i / $rate) * 8000)
+            $data[2 * $i] = [byte]($s -band 0xFF)
+            $data[2 * $i + 1] = [byte](($s -shr 8) -band 0xFF)
+          }
+          $ms = New-Object System.IO.MemoryStream
+          $w = New-Object System.IO.BinaryWriter($ms)
+          $w.Write([char[]]"RIFF"); $w.Write([int](36 + $data.Length)); $w.Write([char[]]"WAVE")
+          $w.Write([char[]]"fmt "); $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1)
+          $w.Write([int]$rate); $w.Write([int]($rate * 2)); $w.Write([int16]2); $w.Write([int16]16)
+          $w.Write([char[]]"data"); $w.Write([int]$data.Length); $w.Write($data); $w.Flush()
+          $in = "$env:RUNNER_TEMP\tone.wav"
+          [System.IO.File]::WriteAllBytes($in, $ms.ToArray())
+
+          & "build\Release\ft891-denisetest.exe" $in "$env:RUNNER_TEMP\denoised.wav"
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            # 3 is the test's own "the core did not come up", and its line says
+            # why. Anything else is a crash.
+            Write-Output "::error title=the denoise core did not load (exit $code)::see the step log above"
+            exit 1
+          }
 
       - uses: actions/upload-artifact@v4
         with:

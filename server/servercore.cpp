@@ -19,6 +19,13 @@
 #define RR_VERSION "0.0.0"
 #endif
 
+// The resource holding the denoise core. CMake names it: the module itself,
+// or on Windows the AOT file wamrc compiled from it, because the interpreter
+// there has no SIMD to run it with.
+#ifndef RR_DENOISE_MODULE
+#define RR_DENOISE_MODULE ":/denoise/wasm/denoise.wasm"
+#endif
+
 namespace rr {
 
 ServerCore::ServerCore(QObject *parent) : QObject(parent) {}
@@ -56,7 +63,7 @@ void ServerCore::start(const rr::ServerConfig &cfg)
     // The module travels with the program as a Qt resource; the runtime copies
     // its bytes once and keeps them.
     {
-        QFile wasm(QStringLiteral(":/denoise/wasm/denoise.wasm"));
+        QFile wasm(QStringLiteral(RR_DENOISE_MODULE));
         if (wasm.open(QIODevice::ReadOnly)) {
             const QByteArray bytes = wasm.readAll();
             m_denoise.loadCore(bytes.constData(), size_t(bytes.size()));
