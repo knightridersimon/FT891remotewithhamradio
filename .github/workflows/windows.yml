@@ -63,7 +63,11 @@ jobs:
       - name: Configure
         run: |
           $log = "$env:RUNNER_TEMP/configure.log"
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+          # No -G: the generator is left to CMake, which picks the newest
+          # Visual Studio installed on the runner. Naming one by hand broke as
+          # soon as the image moved on from 17 2022 ("could not find any
+          # instance of Visual Studio").
+          cmake -S . -B build -A x64 `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_APPLOCAL_DEPS=OFF `
             -DCMAKE_PREFIX_PATH="$env:QT_DIR" `
