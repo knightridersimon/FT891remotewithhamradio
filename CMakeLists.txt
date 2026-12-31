@@ -227,6 +227,32 @@ if(FT891_DENOISE AND NOT ANDROID)
         endif()
 
         set(RR_DENOISE_MODULE_FILE ${CMAKE_CURRENT_BINARY_DIR}/denoise.aot)
+        # The symbol table of the AOT loader is a static array of function
+        # addresses. Visual Studio 18 folds fmin, fmax, trunc and rint into
+        # intrinsics, and an intrinsic has no address to put in that array:
+        # the build stops at aot_reloc_x86_64.c with "C2099: initializer is
+        # not a constant". WAMR already forces floor and ceil out of intrinsic
+        # form for the same reason, so the same pragma is added for the rest
+        # of the libm names its table registers. /Oi- on that one file keeps
+        # the compiler from inlining any of them.
+        set(RR_AOT_RELOC ${RR_WAMR_ROOT}/core/iwasm/aot/arch/aot_reloc_x86_64.c)
+        file(READ ${RR_AOT_RELOC} rr_reloc_src)
+        string(FIND "${rr_reloc_src}" "#pragma function(fmin)" rr_reloc_patched)
+        if(rr_reloc_patched EQUAL -1)
+            string(REPLACE "#pragma function(ceilf)"
+"#pragma function(ceilf)
+#pragma function(fmin)
+#pragma function(fminf)
+#pragma function(fmax)
+#pragma function(fmaxf)
+#pragma function(trunc)
+#pragma function(truncf)
+#pragma function(rint)
+#pragma function(rintf)"
+                   rr_reloc_fixed "${rr_reloc_src}")
+            file(WRITE ${RR_AOT_RELOC} "${rr_reloc_fixed}")
+        endif()
+        set_source_files_properties(${RR_AOT_RELOC} PROPERTIES COMPILE_OPTIONS "/Oi-")
         # --size-level=0 is the large code model: 64-bit relocations. The small
         # and medium models assume the code and its data land within 2 GB, and
         # with 4.5 MB of weights beside a 21 MB memory they do not: the loader
