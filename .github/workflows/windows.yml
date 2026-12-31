@@ -70,12 +70,11 @@ jobs:
             -DQt6_DIR="$env:QT_DIR/lib/cmake/Qt6" `
             -DFT891_BUILD_TESTS=OFF 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) {
-            # The log needs a token to be fetched from outside; the job summary
-            # of a check run is readable without one, so the tail goes there.
-            "### Configure failed" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            Get-Content $log -Tail 150 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            # A job summary is only shown in the web page; an annotation is
+            # readable through the API without a token, so the tail of the
+            # failure goes into one and the reason can be read back from here.
+            $tail = ((Get-Content $log -Tail 20) -join " | ") -replace '%', '%25'
+            Write-Output "::error title=cmake configure failed::$tail"
             exit 1
           }
 
@@ -84,10 +83,8 @@ jobs:
           $log = "$env:RUNNER_TEMP/build.log"
           cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) {
-            "### Build failed" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            Get-Content $log -Tail 200 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            $tail = ((Get-Content $log -Tail 25) -join " | ") -replace '%', '%25'
+            Write-Output "::error title=build failed::$tail"
             exit 1
           }
 
