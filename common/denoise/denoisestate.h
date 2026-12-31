@@ -26,6 +26,9 @@ struct DenoiseState {
     // filtering takes some of the low end with the noise; at 1 the mix is the
     // core alone (what this always did), and lower puts a share of the dry
     // audio back — with an equal share of the noise that went with it.
+    // -1 only ever comes out of denoiseFromJson: a station older than 0.1.29
+    // sends no strength at all, and the client then keeps the one it has
+    // rather than putting the slider back where it found it.
     double strength  = 1.0;
     // What the model looks ahead, in ms, beyond the buffer above. The server
     // measures it and reports it; the client never sets it. Zero when the core

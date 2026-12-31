@@ -29,9 +29,12 @@ Flickable {
     // out of the path, so that they can be set before putting it back in.
     readonly property bool usable: live && core
 
-    function pushGain()     { if (live) Radio.setDenoiseGain(gainSlider.value) }
-    function pushBuffer()   { if (live) Radio.setDenoiseBuffer(Math.round(bufferSlider.value)) }
-    function pushStrength() { if (live) Radio.setDenoiseStrength(strengthSlider.value) }
+    // The value the operator moved to, not the one the handle holds when the
+    // push runs: the binding that follows the station can put the handle back
+    // first, and then the move would never leave this program.
+    function pushGain()     { if (live) Radio.setDenoiseGain(gainSlider.wanted) }
+    function pushBuffer()   { if (live) Radio.setDenoiseBuffer(Math.round(bufferSlider.wanted)) }
+    function pushStrength() { if (live) Radio.setDenoiseStrength(strengthSlider.wanted) }
 
     ColumnLayout {
         id: col
@@ -101,10 +104,11 @@ Flickable {
             Label { text: qsTr("GAIN"); color: Ui.dim; Layout.preferredWidth: 64 }
             Slider {
                 id: gainSlider
+                property real wanted: value
                 Layout.fillWidth: true
                 from: 0; to: 2; stepSize: 0.05
                 enabled: page.usable
-                onMoved: gainTimer.restart()
+                onMoved: { wanted = value; gainTimer.restart() }
                 onPressedChanged: if (!pressed) page.pushGain()
                 Binding {
                     target: gainSlider; property: "value"
@@ -127,10 +131,11 @@ Flickable {
             Label { text: qsTr("BUFFER"); color: Ui.dim; Layout.preferredWidth: 64 }
             Slider {
                 id: bufferSlider
+                property real wanted: value
                 Layout.fillWidth: true
                 from: 15; to: 240; stepSize: 15
                 enabled: page.usable
-                onMoved: bufferTimer.restart()
+                onMoved: { wanted = value; bufferTimer.restart() }
                 onPressedChanged: if (!pressed) page.pushBuffer()
                 Binding {
                     target: bufferSlider; property: "value"
@@ -153,10 +158,11 @@ Flickable {
             Label { text: qsTr("STRENGTH"); color: Ui.dim; Layout.preferredWidth: 64 }
             Slider {
                 id: strengthSlider
+                property real wanted: value
                 Layout.fillWidth: true
                 from: 0; to: 1; stepSize: 0.05
                 enabled: page.usable
-                onMoved: strengthTimer.restart()
+                onMoved: { wanted = value; strengthTimer.restart() }
                 onPressedChanged: if (!pressed) page.pushStrength()
                 Binding {
                     target: strengthSlider; property: "value"

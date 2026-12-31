@@ -3,6 +3,16 @@
 Every fix and every feature moves the version: `./bump_version.sh patch|minor|major "what changed"`
 updates CMakeLists.txt, this file, the Debian changelog and the AppStream release list together.
 
+## 0.1.30 — 2026-12-31
+
+- DNR page: the STRENGTH slider put itself back where it was. Two causes, both
+  gone. The push read the handle after the binding to the station's value had
+  already restored it, so what left the client was the old value — GAIN and
+  BUFFER had the same race, and all three now send what the operator moved. And
+  a station older than 0.1.29 sends no strength at all, which the client read as
+  100 %: it now keeps what the operator set, and the log says once that the
+  station is too old for the slider to do anything.
+
 ## 0.1.29 — 2026-12-31
 
 - HamNoise's denoise now runs inside the server, on the audio the radio

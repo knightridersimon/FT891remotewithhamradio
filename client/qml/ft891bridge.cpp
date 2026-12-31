@@ -88,6 +88,7 @@ Ft891Bridge::Ft891Bridge(QObject *parent) : QObject(parent)
             // Nothing is known of the station's denoise while there is no
             // station: the page says so rather than showing the last one.
             m_denoise = DenoiseState();
+            m_strengthTold = false;
             emit denoiseChanged();
         }
         appendLog(msg);
@@ -110,7 +111,21 @@ Ft891Bridge::Ft891Bridge(QObject *parent) : QObject(parent)
         emit readProgressChanged();
     });
     connect(m_core, &ClientCore::denoiseChanged, this, [this](const DenoiseState &s) {
-        m_denoise = s;
+        DenoiseState next = s;
+        if (next.strength < 0.0) {
+            // The station said nothing about the strength: it is older than
+            // 0.1.29. Keeping the operator's value leaves the slider where he
+            // put it instead of putting it back at 100 % on every move; saying
+            // so once explains why nothing changes when it is moved.
+            if (!m_strengthTold && next.available) {
+                m_strengthTold = true;
+                appendLog(tr("The station reports no denoise strength: its server is "
+                             "older than 0.1.29, and the slider does nothing until it "
+                             "is updated"));
+            }
+            next.strength = m_denoise.strength > 0.0 ? m_denoise.strength : 1.0;
+        }
+        m_denoise = next;
         emit denoiseChanged();
     });
     connect(m_core, &ClientCore::logMessage, this, &Ft891Bridge::appendLog);

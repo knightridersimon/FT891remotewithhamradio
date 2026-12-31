@@ -109,7 +109,10 @@ DenoiseState denoiseFromJson(const QJsonObject &o)
                       ? kDenoiseModelCw : kDenoiseModelVoice;
     d.gain      = qBound(0.0, o["gain"].toDouble(1.0), 2.0);
     d.bufferMs  = qBound(kDenoiseMinBufferMs, o["buffer"].toInt(30), kDenoiseMaxBufferMs);
-    d.strength  = qBound(0.0, o["strength"].toDouble(1.0), 1.0);
+    // A station older than 0.1.29 has no strength key: -1 says so, so that the
+    // client does not read its silence as 100 %.
+    d.strength  = o.contains(QStringLiteral("strength"))
+                      ? qBound(0.0, o["strength"].toDouble(1.0), 1.0) : -1.0;
     d.lookAheadMs = qMax(0, o["look"].toInt());
     return d;
 }

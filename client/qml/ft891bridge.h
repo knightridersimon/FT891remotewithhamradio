@@ -469,6 +469,9 @@ private:
     QVariantList m_inputs, m_outputs;
 
     DenoiseState m_denoise;
+    // The "station reports no strength" line is worth saying once, not on
+    // every denoise answer.
+    bool m_strengthTold = false;
 
     int     m_rtt = 0, m_lost = 0, m_jitter = 0;
     double  m_rxLevel = 0, m_txLevel = 0, m_reduction = 0;
