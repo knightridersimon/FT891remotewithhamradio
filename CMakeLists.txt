@@ -257,8 +257,14 @@ if(FT891_DENOISE AND NOT ANDROID)
         # and medium models assume the code and its data land within 2 GB, and
         # with 4.5 MB of weights beside a 21 MB memory they do not: the loader
         # then dies on "relocation truncated to fit IMAGE_REL_AMD64_ADDR32".
+        # --cpu is named rather than left to wamrc, which takes it from the
+        # machine it runs on: on a build host whose CPU reports no AVX it picks
+        # "generic", and then refuses this module — "SIMD compatibility check
+        # failed" — because the kernel is compiled for the SIMD proposal. The
+        # baseline asked for here is x86-64-v2, which is what the module's
+        # 128-bit vectors need and what every x86-64 CPU since 2009 provides.
         execute_process(
-            COMMAND ${RR_WAMRC} --size-level=0
+            COMMAND ${RR_WAMRC} --target=x86_64 --cpu=x86-64-v2 --size-level=0
                     -o ${RR_DENOISE_MODULE_FILE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/common/denoise/wasm/denoise.wasm
             RESULT_VARIABLE rr_wamrc_result

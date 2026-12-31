@@ -12,6 +12,13 @@ updates CMakeLists.txt, this file, the Debian changelog and the AppStream releas
   a station older than 0.1.29 sends no strength at all, which the client read as
   100 %: it now keeps what the operator set, and the log says once that the
   station is too old for the slider to do anything.
+- Windows build: the ahead-of-time denoise module is compiled for x86-64-v2
+  rather than for whatever CPU the build host happens to be. wamrc takes the
+  target from the machine it runs on, and on a host without AVX it chose
+  "generic" and then refused the module — "SIMD compatibility check failed" —
+  which is what a CI runner did.
+- README: the merge of the two projects, the DNR page and the strength key,
+  with a screenshot of the page.
 
 ## 0.1.29 — 2026-12-31
 

@@ -1,4 +1,48 @@
-# FT891Remote — remote operation of an FT-891, with HamNoise inside
+# FT891Remote with ham noise— Merge FT891 remote and HamNoise
+
+Add DNR page to control the Ham noise fuction
+
+![The client's DNR page: DENOISE, MODEL, CORE, DEFAULT, and the gain, buffer and strength sliders](docs/screenshots/client-dnr-01-page.png)
+
+The two projects are one program now: FT891Remote is still remote operation of a
+**Yaesu FT-891** over a network, and HamNoise's neural noise reduction has moved
+from the browser into the station's server, on the audio the radio receives.
+
+- **The denoise runs in the server.** HamNoise's `denoise.wasm` — its two INT8
+  networks and the kernel that runs them, 4.8 MB that imports nothing — is
+  embedded in `ft891remote-server` and executed by wasm-micro-runtime. No
+  browser tab, no virtual cable, no second sound card, and no buffer between
+  them: what is left is the model's look-ahead plus the buffer the operator
+  chooses. On Windows the module is compiled ahead of time when the program is
+  built, the runtime there being built without SIMD.
+- **A DNR page in the client**, with the keys of HamNoise's own page: DENOISE
+  puts the core in the path or takes it out, MODEL chooses between the CW and
+  the voice network, GAIN sets the level after it, BUFFER is the audio the
+  station keeps in hand, and CORE shows whether the station loaded its module
+  at all.
+- **STRENGTH, which HamNoise did not have.** It is how much of the denoised
+  signal goes out: below 100 % the station mixes in the audio as received, and
+  with it the low end that the filtering takes away with the noise — at the
+  price of an equal share of that noise. 100 % is the denoise alone, the way
+  the station ran before the key existed. **DEFAULT** puts gain, buffer and
+  strength back to 1.00×, 30 ms and 100 % in one press.
+- **The delay, in figures.** The server measures the model's look-ahead and
+  reports it, so the DNR page adds it to the buffer and says what the two cost;
+  the settings page estimates the receive path from the station's sound card to
+  this client's speaker. The round trip in the header is the network's alone,
+  and now says so.
+- **One client for desktop and Android**, from one set of sources: the DNR page
+  is the same on a phone.
+- **The settings belong to the station.** `denoise`, `denoiseModel`,
+  `denoiseGain`, `denoiseStrength` and `denoiseBuffer` are kept with the rest of
+  its configuration, and the server's window has the same fields beside its
+  audio devices.
+- **Releases carry all three** — the server, the client and the Android APK in
+  one archive.
+
+<br />
+
+# FT891Remote https\://github.com/F4JTV/FT891Remote
 
 Remote operation of a **Yaesu FT-891** over a network: two-way audio, PTT,
 and every setting the radio exposes over CAT — the FUNCTION keys, CW and FM
@@ -41,12 +85,12 @@ will run it, with `./make_deb.sh` — see **Building** below.
 Taken with the FT-891 simulator of `test/`, the real server and the real
 client on one machine.
 
-| Desktop client | Transmitting |
-|---|---|
+| Desktop client                                                                   | Transmitting                                                                                        |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | ![Front panel and FUNCTION-1 page](docs/screenshots/client-desktop-01-panel.png) | ![PO, SWR, ALC and COMP meters while transmitting](docs/screenshots/client-desktop-02-transmit.png) |
 
-| MENU 05 GENERAL | Phone layout | Server |
-|---|---|---|
+| MENU 05 GENERAL                                                                            | Phone layout                                                                 | Server                                                                         |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | ![A menu section read from the radio](docs/screenshots/client-desktop-07-menu-general.png) | ![The same client at phone size](docs/screenshots/client-phone-01-panel.png) | ![Server window with a client connected](docs/screenshots/server-01-radio.png) |
 
 ## What it does
@@ -123,7 +167,9 @@ client on one machine.
   what waits in this client's playback queue and the denoise — is estimated
   beside it.
 
-## HamNoise
+## HamNoise https\://github.com/e04/HamNoise
+
+<br />
 
 HamNoise is an entirely local neural-network noise reduction system for radio communications.
 
@@ -133,13 +179,13 @@ Because the signal processing runs locally, HamNoise is suitable for offline env
 
 ### Web Demo
 
-https://e04.github.io/HamNoise/
+<https://e04.github.io/HamNoise/>
 
 ### Sample Audio
 
-https://github.com/user-attachments/assets/69531c85-8816-4ccc-94bf-dc02f85d64b3
+<https://github.com/user-attachments/assets/69531c85-8816-4ccc-94bf-dc02f85d64b3>
 
-https://github.com/user-attachments/assets/e407554f-b80c-4428-b30c-ae4cf4efa6b9
+<https://github.com/user-attachments/assets/e407554f-b80c-4428-b30c-ae4cf4efa6b9>
 
 ### Comparison
 
@@ -156,11 +202,11 @@ MIT, the same licence as this program. See [LICENSE.txt](LICENSE.txt).
 Connect the FT-891's USB port to the server machine. It shows two serial
 ports and a sound card:
 
-| Device | Linux | Windows | Use |
-|---|---|---|---|
-| Enhanced COM port | `/dev/ttyUSB0` | first COM of the pair | CAT |
-| Standard COM port | `/dev/ttyUSB1` | second COM | RTS/DTR PTT or keying |
-| USB Audio CODEC | ALSA / PulseAudio / PipeWire | "USB Audio CODEC" | audio |
+| Device            | Linux                        | Windows               | Use                   |
+| ----------------- | ---------------------------- | --------------------- | --------------------- |
+| Enhanced COM port | `/dev/ttyUSB0`               | first COM of the pair | CAT                   |
+| Standard COM port | `/dev/ttyUSB1`               | second COM            | RTS/DTR PTT or keying |
+| USB Audio CODEC   | ALSA / PulseAudio / PipeWire | "USB Audio CODEC"     | audio                 |
 
 Radio menus to check:
 
@@ -197,13 +243,13 @@ are worked out by `dpkg-shlibdeps` from the libraries actually linked, so the
 same script gives a correct package on Ubuntu (amd64) and on a Raspberry Pi
 (arm64, armhf). Options:
 
-| Option | Effect |
-|---|---|
-| `--server-only` | the station side only: no Qt Quick needed |
-| `--client-only` | the front panel only: no serial port module needed |
-| `--check` | run lintian on the result |
+| Option                 | Effect                                                    |
+| ---------------------- | --------------------------------------------------------- |
+| `--server-only`        | the station side only: no Qt Quick needed                 |
+| `--client-only`        | the front panel only: no serial port module needed        |
+| `--check`              | run lintian on the result                                 |
 | `--deps` / `--no-deps` | install missing build dependencies without asking / never |
-| `--clean` | start from an empty build directory |
+| `--clean`              | start from an empty build directory                       |
 
 To build without packaging:
 
@@ -237,7 +283,7 @@ the machine instead.
 
 `-DFT891_DENOISE=OFF` builds without it: the receive audio is then sent
 untouched and the client's DNR page shows the core as MISSING.
-[common/denoise/core_abi.h](common/denoise/core_abi.h) has the entry points,
+[common/denoise/core\_abi.h](common/denoise/core_abi.h) has the entry points,
 [common/denoise/wasmcore.cpp](common/denoise/wasmcore.cpp) the loading, and
 [common/denoise/denoiser.cpp](common/denoise/denoiser.cpp) the resampling,
 hops and buffering around it.
@@ -290,12 +336,12 @@ modules, PortAudio, Opus and the Visual C++ redistributable into
 Qt to CMake explicitly, so a Qt that vcpkg holds for another project is never
 picked up in its place.
 
-| Option | Effect |
-|---|---|
-| `/deps` | install vcpkg, PortAudio and Opus first if missing |
-| `/clean` | wipe the build directory first |
-| `/nobuild` | skip configure and compile; deploy and package only |
-| `/noinstaller` | stop after staging `installer\dist` |
+| Option         | Effect                                              |
+| -------------- | --------------------------------------------------- |
+| `/deps`        | install vcpkg, PortAudio and Opus first if missing  |
+| `/clean`       | wipe the build directory first                      |
+| `/nobuild`     | skip configure and compile; deploy and package only |
+| `/noinstaller` | stop after staging `installer\dist`                 |
 
 The installer lets you choose the server, the client or both, installs the
 Visual C++ runtime when it is missing, and can open the firewall ports.
